@@ -1,0 +1,8 @@
+version: "2026.11.09"
+models:
+  detect-snapshot:
+    file: yolov8n.onnx
+    sha256: "e45f22ad1e120dc954865a49e218f29d545a4b92d8b696ea4ae291f3dc45b04a"
+    classes: [person, bicycle, car, motorcycle, bus, truck]
+    input_size: 640
+    note: "YOLOv8n COCO — detector de snapshots para T61"

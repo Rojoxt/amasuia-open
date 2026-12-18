@@ -1,0 +1,10 @@
+#!/bin/sh
+# lint staged .js/.jsx — docker-first (amasuia-web-dev tiene el
+# node_modules completo en el volumen); fallback a host npx.
+files=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(js|jsx)$' | tr '\n' ' ')
+[ -z "$files" ] && exit 0
+if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx amasuia-web-dev; then
+  docker exec amasuia-web-dev sh -c "cd /app && npx eslint --max-warnings 0 $files"
+else
+  npx lint-staged
+fi

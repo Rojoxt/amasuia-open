@@ -1,0 +1,129 @@
+# Entorno compartido por los contenedores Python de amasuia-api (dev, api).
+x-dev-env: &dev-env
+  APP_ENV: development
+  DATABASE_URL: postgresql+asyncpg://amasuia:amasuia@postgres:5432/amasuia
+  TEST_DATABASE_URL: postgresql+asyncpg://amasuia:amasuia@postgres:5432/amasuia_test
+  REDIS_URL: redis://redis:6379/0
+  # comms-gateway corre como proceso local/Lambda (tectopia foundation :8095)
+  COMMS_GATEWAY_URL: http://host.docker.internal:8095
+  COMMS_GATEWAY_API_KEY: dev-gateway-key
+  COMMS_PROFILE_KEY: amasuia_whatsapp
+  # Debe calzar con custom_webhooks.service_token del perfil
+  # amasuia_whatsapp en comms-gateway (.env.local / DynamoDB).
+  COMMS_INBOUND_TOKEN: dev-inbound-token-amasuia-local
+  # media-gateway (OCR verificación L3, STT notas de voz) — vacío en
+  # local = funciones fail-soft deshabilitadas.
+  MEDIA_GATEWAY_URL: ""
+  MEDIA_GATEWAY_API_KEY: ""
+  # referrals-service (R44 growth loop) — corre en tectopia compose
+  # :8097 (docker-compose.override.yml local agrega slug amasuia).
+  REFERRALS_SERVICE_URL: http://host.docker.internal:8097
+  REFERRALS_API_KEY: dev-key-amasuia
+  # reniec-gateway (Tectopia): autocomplete DNI en verificación —
+  # vacío en local salvo que se pruebe contra prod (endpoint 503).
+  RENIEC_GATEWAY_URL: ""
+  RENIEC_GATEWAY_API_KEY: ""
+  # Tenant context canónico ADR-0004 en llamadas M2M.
+  TECTOPIA_ORG_ID: amasuia
+  TECTOPIA_PRODUCT_ID: amasuia
+  # PolicIA (agent-runtime, T103) — corre en tectopia compose :8190;
+  # vacío = session router deshabilitado (flujo pasivo).
+  AGENT_RUNTIME_URL: http://host.docker.internal:8190
+  AGENT_SERVICE_TOKEN: dev-agent-token-amasuia-local
+  # chat | workflow | auto — auto enruta reportes al workflow durable
+  AGENT_RUNTIME_MODE: auto
+  # identity-service (staff SSO, product_slug=amasuia)
+  IDENTITY_SERVICE_URL: http://host.docker.internal:8001
+  IDENTITY_JWKS_URL: http://host.docker.internal:8001/.well-known/jwks.json
+  IDENTITY_ISSUER: tectopia-identity-service
+  # identity-service local (:8090) firma HS256 — default dev del compose
+  IDENTITY_JWT_SECRET: super-secret-key-identity-service-at-least-32-bytes!
+  CORS_ORIGINS: http://localhost:5173
+  ADMIN_API_KEY: dev-admin-key-amasuia-local-32chars
+  INGEST_API_KEY: dev-ingest-key-amasuia-local-32ch
+
+services:
+  postgres:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:16-3.4-alpine}
+    environment:
+      POSTGRES_USER: amasuia
+      POSTGRES_PASSWORD: amasuia
+      POSTGRES_DB: amasuia
+    # 5443: 5442 lo usa fen-api, 5433/5434 otros stacks locales
+    ports: ["127.0.0.1:5443:5432"]
+    volumes: [amasuia_pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U amasuia -d amasuia"]
+      interval: 5s
+      retries: 5
+    # Base de tests: la crea tests/conftest.py (CREATE DATABASE amasuia_test).
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    # 6393: 6392 lo usa fen-api, 6379 plataforma
+    ports: ["127.0.0.1:6393:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  # --- Toolchain / tests ---------------------------------------------------
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    volumes: [.:/app]
+    environment: *dev-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["sleep", "infinity"]
+
+  # --- Stack local ejecutable (profile dev-run) ------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    volumes: [.:/app]
+    profiles: [dev-run]
+    environment:
+      <<: *dev-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8110:8110"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8110 --reload",
+      ]
+
+  # T60 — worker de procesamiento de media (misma imagen, otro proceso)
+  media-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    volumes: [.:/app]
+    profiles: [dev-run]
+    environment: *dev-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      ["sh", "-c", "alembic upgrade head && python -m app.worker"]
+
+volumes:
+  amasuia_pgdata:

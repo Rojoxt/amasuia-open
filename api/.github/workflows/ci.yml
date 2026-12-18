@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main, develop, "feature/*"]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    env:
+      POSTGIS_IMAGE: mirror.gcr.io/postgis/postgis:16-3.4-alpine
+      REDIS_IMAGE: public.ecr.aws/docker/library/redis:7-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ruff lint
+        run: docker compose -f docker-compose.local.yml run --rm dev ruff check app/
+      - name: Pytest (postgres+redis via compose)
+        run: docker compose -f docker-compose.local.yml run --rm dev pytest -x -q
+        env:
+          COMMS_GATEWAY_URL: http://localhost:8095
+          IDENTITY_JWKS_URL: http://localhost:8001/.well-known/jwks.json
+      - name: Cleanup
+        if: always()
+        run: docker compose -f docker-compose.local.yml down -v
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build -f Dockerfile.prod -t amasuia-api:ci .

@@ -1,0 +1,7 @@
+-r base.txt
+
+# Dev/test
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+ruff>=0.5.0
+PyNaCl>=1.5,<2

@@ -1,0 +1,178 @@
+# amasuia-api — producción (EC2 single-host con docker compose).
+# Secrets reales via .env (nunca commiteado) — ver .env.production.example.
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-amasuia}
+    volumes: [amasuia_pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-amasuia}"]
+      interval: 10s
+      retries: 5
+    # Sin puerto expuesto — solo red interna del stack.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 5
+
+  migrate:
+    image: ${API_IMAGE:-amasuia-api:latest}
+    environment: &api-env
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-amasuia}
+      REDIS_URL: redis://redis:6379/0
+      COMMS_GATEWAY_URL: ${COMMS_GATEWAY_URL}
+      COMMS_GATEWAY_API_KEY: ${COMMS_GATEWAY_API_KEY}
+      COMMS_PROFILE_KEY: ${COMMS_PROFILE_KEY}
+      COMMS_INBOUND_TOKEN: ${COMMS_INBOUND_TOKEN}
+      # PolicIA (agent-runtime) — vacío = deshabilitado; si se setea
+      # la URL, AGENT_SERVICE_TOKEN es obligatorio (fail-closed).
+      AGENT_RUNTIME_URL: ${AGENT_RUNTIME_URL:-}
+      AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:-}
+      AGENT_RUNTIME_API_KEY: ${AGENT_RUNTIME_API_KEY:-}
+      # chat | workflow | auto — auto enruta reportes al workflow durable
+      AGENT_RUNTIME_MODE: ${AGENT_RUNTIME_MODE:-auto}
+      # Tenant context canónico ADR-0004 + media-gateway + referrals (R44)
+      TECTOPIA_ORG_ID: ${TECTOPIA_ORG_ID:-amasuia}
+      TECTOPIA_PRODUCT_ID: ${TECTOPIA_PRODUCT_ID:-amasuia}
+      MEDIA_GATEWAY_URL: ${MEDIA_GATEWAY_URL:-}
+      MEDIA_GATEWAY_API_KEY: ${MEDIA_GATEWAY_API_KEY:-}
+      REFERRALS_SERVICE_URL: ${REFERRALS_SERVICE_URL:-}
+      REFERRALS_API_KEY: ${REFERRALS_API_KEY:-}
+      RENIEC_GATEWAY_URL: ${RENIEC_GATEWAY_URL:-}
+      RENIEC_GATEWAY_API_KEY: ${RENIEC_GATEWAY_API_KEY:-}
+      IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL}
+      IDENTITY_JWKS_URL: ${IDENTITY_JWKS_URL}
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER}
+      # HS256 shared secret (identity-service real) — si está set,
+      # _verify_jwt usa HS256 y JWKS no se consulta.
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+      INGEST_API_KEY: ${INGEST_API_KEY}
+      # Piloto E2E multidispositivo: sitio habilitado para e2e-policy (0 = off)
+      E2E_POLICY_PILOT_SITE_ID: ${E2E_POLICY_PILOT_SITE_ID:-0}
+      # Evidencia: S3 si está configurado; si no, volumen persistente
+      # (sin él, cada redeploy pierde snapshots/clips — bug real)
+      EVIDENCE_STORAGE_DIR: ${EVIDENCE_STORAGE_DIR:-/data/evidence}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      EVIDENCE_URL_TTL_S: ${EVIDENCE_URL_TTL_S:-900}
+      EVIDENCE_PDF_WATERMARK: ${EVIDENCE_PDF_WATERMARK:-AMASUIA — EVIDENCIA VERIFICABLE}
+      # Base pública para links compartibles (T47 share → wa.me)
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL}
+      # T64/T61: manifiesto de modelos firmado + 2ª pasada ONNX en worker
+      MODELS_PUBKEY: ${MODELS_PUBKEY:-}
+      MODELS_MANIFEST_KEY: ${MODELS_MANIFEST_KEY:-models/models.yaml}
+      DETECT_MODEL: ${DETECT_MODEL:-}
+      DETECT_CONFIDENCE: ${DETECT_CONFIDENCE:-0.25}
+      # Clave Ed25519 del servidor de anclaje (ledger exportable)
+      ANCHOR_PRIVKEY: ${ANCHOR_PRIVKEY:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    image: ${API_IMAGE:-amasuia-api:latest}
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      LOCATION_GEOCODE_KEY: ${LOCATION_GEOCODE_KEY:-}
+    # Sin puertos publicados — caddy es el único frente (80/443).
+    # El host ya no expone 8110 (fail-closed también en red).
+    expose: ["8110"]
+    volumes:
+      - amasuia_evidence:${EVIDENCE_STORAGE_DIR:-/data/evidence}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8110"]
+    # Ojo: docker NO reinicia un contenedor "unhealthy" por sí solo —
+    # esto da visibilidad (docker ps) y alimenta el sondeo de caddy;
+    # el auto-restart por hang sigue siendo una decisión aparte.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8110/health',timeout=3)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Frente único: TLS automático (Let's Encrypt) + proxy a la API +
+  # estáticos de amasuia-web desde /srv/web (seed: s3 sync del bucket
+  # web viejo; CD nuevo publica via rsync). Reemplaza CloudFront+ACM.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      # Bind mount (no named volume): el CD de amasuia-web publica por
+      # rsync a /srv/web como usuario ubuntu — sin sudo ni docker exec.
+      - /srv/web:/srv/web:ro
+    depends_on:
+      api: {condition: service_started}
+
+  # T60 — worker de procesamiento de media (cola Redis Streams).
+  # Mismo binario/env que el API; comparte el volumen de evidencia
+  # mientras S3 no esté configurado.
+  media-worker:
+    image: ${API_IMAGE:-amasuia-api:latest}
+    restart: unless-stopped
+    environment: *api-env
+    volumes:
+      - amasuia_evidence:${EVIDENCE_STORAGE_DIR:-/data/evidence}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      api: {condition: service_started}
+    command: ["python", "-m", "app.worker"]
+
+  # Backup diario de la DB → S3 (pg_dump | gzip | s3 cp). La retención
+  # la maneja el lifecycle del prefijo backups/ en el bucket — ver
+  # docs/deploy. Sin esto, la "evidencia que no se pierde" dependía de
+  # un único volumen Docker en un solo host.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB:-amasuia}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_BUCKET: ${S3_BUCKET:-}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+    depends_on:
+      postgres: {condition: service_healthy}
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "apk add --no-cache aws-cli >/dev/null 2>&1; while true; do if [ -z \"$$BACKUP_BUCKET\" ]; then echo \"BACKUP_BUCKET vacío — backups deshabilitados\"; sleep 86400; continue; fi; TS=$$(date +%Y%m%d_%H%M%S); if pg_dump -h postgres -U $$POSTGRES_USER $$POSTGRES_DB | gzip | aws s3 cp - s3://$$BACKUP_BUCKET/backups/db/amasuia_$$TS.sql.gz; then echo \"backup $$TS ok\"; else echo \"backup $$TS FALLO\"; fi; sleep 86400; done",
+      ]
+
+volumes:
+  # Nombre explícito: el volumen histórico se creó sin prefijo de
+  # proyecto; sin `name:` docker compose crearía amasuia_amasuia_pgdata
+  # vacío y la DB aparecería "borrada" tras cada regeneración.
+  amasuia_pgdata:
+    name: amasuia_pgdata
+  amasuia_evidence:
+    name: amasuia_evidence
+  caddy_data:
+    name: amasuia_caddy_data
+  caddy_config:
+    name: amasuia_caddy_config

@@ -1,0 +1,356 @@
+/* Leaflet CSS */
+@import 'leaflet/dist/leaflet.css' layer(base);
+
+@import 'tailwindcss';
+
+@config '../tailwind.config.js';
+
+html:has(.public-nav) {
+  --public-nav-height: calc(5.5rem + 1px);
+  scroll-padding-top: var(--public-nav-height);
+}
+
+@theme inline {
+  --color-slate-100: var(--color-zinc-100);
+  --color-slate-200: var(--color-zinc-200);
+  --color-slate-300: var(--color-zinc-300);
+  --color-slate-400: var(--color-zinc-400);
+  --color-slate-500: var(--color-zinc-500);
+  --color-slate-600: var(--color-zinc-600);
+  --color-slate-700: var(--color-zinc-700);
+  --color-slate-800: var(--color-zinc-800);
+  --color-slate-900: var(--color-surface);
+  --color-slate-950: var(--color-canvas);
+  --color-gray-100: var(--color-zinc-100);
+  --color-gray-200: var(--color-zinc-200);
+  --color-gray-300: var(--color-zinc-300);
+  --color-gray-400: var(--color-zinc-400);
+  --color-gray-500: var(--color-zinc-500);
+  --color-gray-600: var(--color-zinc-600);
+  --color-gray-700: var(--color-zinc-700);
+  --color-gray-800: var(--color-zinc-800);
+  --color-gray-900: var(--color-surface);
+  --color-gray-950: var(--color-canvas);
+}
+
+@theme {
+  --color-canvas: #0f0f14;
+  --color-surface: #19191f;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--color-canvas);
+  color: #fff;
+  overflow-x: hidden;
+}
+
+/* Custom scrollbar - Security theme */
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ef4444 0%, #f97316 100%);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #dc2626 0%, #ea580c 100%);
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Gradient text - Security theme */
+.gradient-text {
+  background: linear-gradient(135deg, #ef4444 0%, #f97316 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Animated gradient background */
+.animated-gradient {
+  background: linear-gradient(
+    -45deg,
+    #ef4444,
+    #f97316,
+    #dc2626,
+    #c2410c
+  );
+  background-size: 400% 400%;
+  animation: gradient 15s ease infinite;
+}
+
+@keyframes gradient {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Focus visible para teclado — los inputs usan outline-none, así que
+   este anillo es el único indicador de foco WCAG. */
+.focusable:focus-visible {
+  outline: 2px solid rgb(99 102 241);
+  outline-offset: 2px;
+}
+
+/* Respeta prefers-reduced-motion: desactiva spinners, shimmer y
+   animaciones decorativas para usuarios con sensibilidad vestibular. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-pulse {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Glass morphism */
+.glass {
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Alert glow effect */
+.alert-glow {
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.6),
+              0 0 40px rgba(249, 115, 22, 0.4);
+}
+
+/* Hover lift */
+.hover-lift {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 40px rgba(239, 68, 68, 0.3);
+}
+
+/* Scan line effect */
+.scan-line {
+  position: relative;
+  overflow: hidden;
+}
+
+.scan-line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ef4444, transparent);
+  animation: scan 2s linear infinite;
+}
+
+/* Radar effect */
+.radar {
+  position: relative;
+}
+
+.radar::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  border: 2px solid rgba(239, 68, 68, 0.3);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: radar 4s linear infinite;
+}
+
+.leaflet-container {
+  background: var(--color-surface);
+}
+
+/* Leaflet popups — tema oscuro acorde al UI kit */
+.leaflet-popup-content-wrapper {
+  background: var(--color-surface) !important;
+  color: #e4e4e7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px !important;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+}
+.leaflet-popup-tip {
+  background: var(--color-surface) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.leaflet-popup-content {
+  margin: 12px 14px !important;
+}
+.leaflet-popup-content h3,
+.leaflet-popup-content p {
+  color: inherit !important;
+}
+.leaflet-popup-content .text-gray-900,
+.leaflet-popup-content .text-gray-600,
+.leaflet-popup-content .text-gray-500 {
+  color: #d4d4d8 !important;
+}
+.leaflet-popup-content .text-green-600 {
+  color: #4ade80 !important;
+}
+.leaflet-popup-content .text-accent-600 {
+  color: #fb923c !important;
+}
+.leaflet-popup-close-button {
+  color: #a1a1aa !important;
+}
+.leaflet-popup-close-button:hover {
+  color: #fff !important;
+}
+
+/* Custom scrollbar para dashboard */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: var(--color-canvas);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #888;
+  border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Artworks animados de /casos-de-uso — mismo lenguaje que AxisArtwork
+   de jair-web: figuras sólidas minimalistas + animaciones CSS. */
+@keyframes artFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes artPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(1.18); }
+}
+@keyframes artPulseSoft {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.35; }
+}
+@keyframes artSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes artDash {
+  to { stroke-dashoffset: -24; }
+}
+.art-float,
+.art-pulse,
+.art-pulse-soft,
+.art-spin,
+.art-dash {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.art-float { animation: artFloat 4.5s ease-in-out infinite; }
+.art-pulse { animation: artPulse 2.4s ease-in-out infinite; }
+.art-pulse-soft { animation: artPulseSoft 3s ease-in-out infinite; }
+.art-spin { animation: artSpin 9s linear infinite; }
+.art-dash { animation: artDash 1.6s linear infinite; }
+.art-delay-1 { animation-delay: 0.5s; }
+.art-delay-2 { animation-delay: 1s; }
+.art-delay-3 { animation-delay: 1.5s; }
+.art-delay-4 { animation-delay: 2s; }
+@media (prefers-reduced-motion: reduce) {
+  .art-float,
+  .art-pulse,
+  .art-pulse-soft,
+  .art-spin,
+  .art-dash {
+    animation: none;
+  }
+}
+
+/* Navbar fijo: sin este margen los targets de los anchors quedan
+   tapados tras el scroll (scroll-mt no existe en todas las secciones) */
+[id] {
+  scroll-margin-top: 5.5rem;
+}
+
+/* prefers-reduced-motion: las animaciones CSS que no pasan por
+   framer-motion (animate-pulse, blobs del hero, scan-line, artworks)
+   se apagan de golpe. framer-motion se cubre con MotionConfig en main.jsx */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-height: 30rem) and (min-width: 35rem) {
+  html:has(.public-nav) {
+    --public-nav-height: calc(4rem + 1px);
+  }
+
+  nav.public-nav {
+    padding-block: 0.75rem;
+  }
+
+  .assistant-panel {
+    right: 5.5rem;
+    bottom: 1rem;
+    height: calc(100dvh - 2rem - var(--public-nav-height, 0px));
+  }
+}
+
+@media (max-width: 48rem), (max-height: 54rem), (prefers-reduced-motion: reduce) {
+  .story {
+    height: auto !important;
+  }
+
+  .story > .sticky {
+    position: relative;
+    height: auto;
+    padding-bottom: 2rem;
+  }
+
+  .story-track {
+    width: 100%;
+    transform: none !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1.5rem;
+    padding-bottom: 1rem;
+  }
+
+  .story-track > * {
+    scroll-snap-align: start;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.venv/
+
+# Fotos de referencia de hardware (serials legibles)
+tests/device-img/
+
+# Artefactos de simulación (contienen device keys)
+scripts/sim_map.json
+scripts/sim_*.json

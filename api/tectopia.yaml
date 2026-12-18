@@ -1,0 +1,27 @@
+# tectopia.yaml — ADR-0012 golden path
+# AmasuIA es el primer producto GovTech del meta-repo despacho registrado
+# en el golden path de plataforma Tectopia (spec GEO-IA §D Fase A).
+name: amasuia-api
+group: despacho
+product: amasuia
+owner: despacho-team
+capability: community-surveillance
+runtime: python
+tier: A
+api:
+  openapi: openapi.yaml
+events:
+  emitted: []
+  consumed: []
+database:
+  engine: postgresql
+data_classification: confidential
+slo:
+  availability: "99.5"
+  latency_p95_ms: 800
+depends_on:
+  - comms-gateway
+  - media-gateway
+  - reniec-gateway
+  - referrals-service
+  - agent-runtime

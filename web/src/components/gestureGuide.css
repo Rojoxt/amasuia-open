@@ -1,0 +1,42 @@
+.gesture-example {
+  display: flex;
+  width: 70px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: #fbbf24;
+}
+
+.gesture-example svg { animation: 2.4s ease-in-out infinite; }
+.gesture-fire svg:first-child { animation-name: seal-left; }
+.gesture-fire svg:last-child { animation-name: seal-right; }
+.gesture-water { color: #67e8f9; }
+.gesture-water svg { transform-origin: center bottom; animation-name: roll-hand; }
+.gesture-air { color: #e2e8f0; }
+.gesture-air svg { animation-name: raise-hand; }
+.gesture-earth { color: #fdba74; }
+.gesture-earth svg { animation-name: press-hands; }
+@keyframes seal-left {
+  0%, 100% { transform: translateX(-12px) rotate(12deg); }
+  30%, 64% { transform: translateX(-1px) rotate(38deg); }
+}
+@keyframes seal-right {
+  0%, 100% { transform: translateX(12px) rotate(-12deg) scaleX(-1); }
+  30%, 64% { transform: translateX(1px) rotate(-38deg) scaleX(-1); }
+}
+@keyframes roll-hand {
+  0%, 100% { transform: rotate(-35deg) translateX(-9px); }
+  55% { transform: rotate(35deg) translateX(9px); }
+}
+@keyframes raise-hand {
+  0%, 25%, 100% { transform: translateY(9px); }
+  48%, 76% { transform: translateY(-9px); }
+}
+@keyframes press-hands {
+  0%, 25%, 100% { transform: translateY(-9px); }
+  48%, 76% { transform: translateY(9px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gesture-example svg { animation: none; }
+}

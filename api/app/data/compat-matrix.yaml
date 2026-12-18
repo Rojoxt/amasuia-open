@@ -1,0 +1,133 @@
+# Matriz de compatibilidad de cámaras AmasuIA — versionada (T21)
+# Cada entrada: marca → detección → adapter → capabilities → deployment
+# Objetivo N4: cubrir ≥70% del parque instalado peruano
+#
+# deployment.edge:
+#   required    — la cámara no puede empujar eventos: hace falta un
+#                 dispositivo siempre encendido en la misma LAN (pull RTSP + IA)
+#   recommended — hay push de eventos pero es frágil/limitado: sin edge solo
+#                 detección básica; con edge: IA, clips, evidencia firmada
+#   optional    — push de eventos robusto: la nube basta para eventos;
+#                 el edge solo añade IA local, clips y evidencia
+#
+# deployment.edge_options: qué puede servir de edge (nunca la laptop
+#   del día a día — debe quedarse en casa encendido 24/7)
+
+version: "0.2.0"
+updated: "2026-10-20"
+
+deployment_notes:
+  tiers:
+    cloud_push: "Eventos directos cámara→nube. Cero hardware extra. Solo detección básica (movimiento/IVS), sin clips ni IA local."
+    edge_pull: "Un edge en la LAN jala RTSP, corre IA, firma evidencia y bufferiza. Necesario para live-frames, clips y audio."
+  edge_options: "Cualquier Linux siempre encendido en la misma LAN: box AmasuIA (comodato), TV box reflasheado, Raspberry Pi, mini-PC o PC vieja. Regla de oro: el edge y la cámara deben compartir red local."
+  why_edge_not_laptop: "Si el edge es tu laptop y sales de casa, toda la red queda ciega (verificado en piloto)."
+
+brands:
+  hikvision:
+    detection: [onvif_scopes, isapi_probe]
+    adapter: hikvision
+    event_api: "ISAPI /Event/notification/alertStream"
+    snapshot_api: "ISAPI /Streaming/channels/{ch}/picture"
+    capabilities:
+      events: [ivs, smd, motion, audio_exception]
+      embedded: heop        # solo modelos HEOP-enabled
+      audio_rtsp: true
+    deployment:
+      edge: optional
+      cloud_push: true
+      why: "ISAPI empuja eventos (IVS/SMD/movimiento) directo a la nube — funciona sin hardware extra. Edge solo si quieres IA local, clips de evidencia o live-frames."
+    market_peru_pct: 18
+
+  dahua:
+    detection: [onvif_scopes, cgi_probe]
+    adapter: dahua
+    event_api: "CGI eventManager.cgi?action=attach"
+    snapshot_api: "CGI snapshot.cgi"
+    capabilities:
+      events: [ivs, smd, motion, audio_anomaly]
+      embedded: dhop        # WizMind 5/7, Ultra AI
+      audio_rtsp: true
+    deployment:
+      edge: optional
+      cloud_push: true
+      why: "eventManager CGI empuja eventos a la nube — tier software-only viable. Edge recomendado para clips RTSP, audio y resiliencia (el httpd del equipo puede colgar)."
+    market_peru_pct: 20
+
+  xiongmai:
+    detection: [onvif_scopes, port_34567]
+    adapter: onvif          # ICSee/XMEye — ONVIF parcial
+    capabilities:
+      events: [motion]
+      embedded: none
+      audio_rtsp: varies
+    deployment:
+      edge: recommended
+      cloud_push: false
+      why: "ONVIF parcial — el push de eventos es inconsistente entre lotes. Un edge con polling RTSP da detección fiable con IA."
+    market_peru_pct: 15
+
+  imou:
+    detection: [onvif_scopes]
+    adapter: onvif          # marca consumer de Dahua
+    capabilities:
+      events: [motion]
+      audio_rtsp: true
+    deployment:
+      edge: recommended
+      cloud_push: false
+      why: "Consumer Wi-Fi — solo evento de movimiento genérico. Con edge obtienes detección real (persona/vehículo), clips y audio."
+    market_peru_pct: 8
+
+  ezviz:
+    detection: [rtsp_probe]
+    adapter: polling        # validado CS-H6c real: sin ISAPI/ONVIF en LAN,
+                            # solo RTSP (L13). ISAPI sigue como override manual.
+    capabilities:
+      events: []            # sin eventos locales — detección por IA de frames
+      audio_rtsp: false     # el stream RTSP de consumo no expone audio usable
+    deployment:
+      edge: required
+      cloud_push: false
+      why: "No expone ISAPI/ONVIF ni eventos en LAN (verificado en CS-H6c) — solo RTSP. Sin edge en la misma red no hay detección ni evidencia."
+    market_peru_pct: 7
+
+  generic_onvif:
+    detection: [onvif_scopes]
+    adapter: onvif
+    capabilities:
+      events: [motion, pullpoint]
+      audio_rtsp: varies
+    deployment:
+      edge: recommended
+      cloud_push: false
+      why: "ONVIF declara eventos pero cada fabricante los implementa distinto — el edge con polling garantiza que funcione."
+    market_peru_pct: 12
+
+  no_events:
+    detection: [rtsp_probe]
+    adapter: polling        # T16 fallback universal
+    capabilities:
+      events: []
+      audio_rtsp: varies
+    deployment:
+      edge: required
+      cloud_push: false
+      why: "Sin eventos locales de ningún tipo — todo depende del edge (RTSP → IA → evento)."
+    market_peru_pct: 15
+
+  analog_xvr:
+    detection: [xvr_rtsp]   # canales RTSP del grabador (T22)
+    adapter: polling
+    capabilities:
+      events: []
+      note: "multi-canal via XVR — un box cubre 4-16 cámaras"
+    deployment:
+      edge: required
+      cloud_push: false
+      why: "Las cámaras analógicas no hablan IP — el edge jala canales RTSP del grabador (un solo edge cubre todo el XVR). El grabador además puede necesitar configuración física."
+    market_peru_pct: 5
+
+totals:
+  estimated_coverage_pct: 100   # todos caen en algún adapter
+  event_capable_pct: 65         # con eventos nativos (no polling)
